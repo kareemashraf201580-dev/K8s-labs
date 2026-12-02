@@ -1,0 +1,32 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: paths
+  namespace: lab-ingress
+spec:
+  ingressClassName: nginx
+  tls:
+  - hosts:
+    - a.local
+    secretName: a-local-tls
+  rules:
+  - host: a.local
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: app-a
+            port:
+              number: 80
+  - host: b.local
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: app-b
+            port:
+              number: 80
