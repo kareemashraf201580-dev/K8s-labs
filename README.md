@@ -25,7 +25,7 @@ k8s-labs/
 ├── lab5/       # Deployments and rollout strategies
 ├── lab6/       # Services and service types
 ├── lab7/       # Ingress
-└── project/    # Final project: company app
+└── project/    # Final project: company app (00 to 06 YAML files)
 ```
 
 ## Labs
@@ -39,6 +39,7 @@ k8s-labs/
 | 5 | 20-22 | Deployments and rollout strategies | Replicas and self-healing, rolling updates, rollout history, rollback, `maxSurge` / `maxUnavailable`, scaling |
 | 6 | 23-26 | Services and service types | ClusterIP, DNS names, selectors and endpoints, NodePort, LoadBalancer (and why it stays `<pending>` on plain kind) |
 | 7 | 27-29 | Ingress | Path-based routing to two apps through a single entry point, debugging a 404 |
+| Project | 1-30 | Final project: company app | Everything combined, plus ConfigMaps and Secrets |
 
 ## Lab summaries
 
@@ -84,77 +85,328 @@ k8s-labs/
 - Debugged a `404 Not Found` on both paths.
 - **Takeaway:** an Ingress object does nothing without a controller, and controllers differ in behavior. Check which one you have with `kubectl get ingressclass`.
 
-## Troubleshooting notes
-
-### Lab 7: 404 Not Found on both paths
+### Lab 7 troubleshooting: 404 Not Found on both paths
 - **Symptom:** `curl localhost:8080/a` and `/b` both returned the nginx `404 Not Found` page, even though the Ingress was created and `kubectl get ingress` listed it.
 - **Checked:** pods and services in `lab-ingress` were healthy; the port-forward targeted the correct controller service.
 - **Cause:** <fill in after confirming with `kubectl describe ingress paths -n lab-ingress`>
 - **Fix:** <fill in what you changed>
 
-## Final project: company app
+---
 
-A small web app deployed the way it would be at work, rebuildable from the YAML files alone.
+# Final Project: Company App
+
+Deploy a small web app on kind the way it would be done at work, using everything from the labs. The goal is that **anyone (including future me) can rebuild the whole app from this repository alone**.
+
+## Architecture
+
+```
+curl -H "Host: web.local"
+        │
+        ▼
+   Ingress (web-ingress)        host web.local, path /
+        │
+        ▼
+   Service (web-svc)            ClusterIP, selector app=web
+        │
+        ▼
+   Deployment (web)             3 replicas, nginx
+        │   envFrom
+        ▼
+   ConfigMap (app-config) + Secret (app-secret)
+
+All objects live in the namespace `company-app`,
+capped by a ResourceQuota and a LimitRange.
+```
+
+## Objects and what each one does
 
 | File | Object | Purpose |
 |------|--------|---------|
 | `00-namespace.yaml` | Namespace `company-app` | Isolates everything in the project |
-| `01-limits.yaml` | ResourceQuota + LimitRange | Caps the namespace at 6 pods and sets default requests/limits |
-| `02-configmap.yaml` | ConfigMap `app-config` | Non-secret settings (`APP_ENV`, `APP_MESSAGE`) |
-| `03-secret.yaml` | Secret `app-secret` | Fake practice password (never commit real secrets) |
-| `04-deployment.yaml` | Deployment `web` | 3 nginx replicas, config injected with `envFrom` |
-| `05-service.yaml` | Service `web-svc` | ClusterIP in front of the pods (selector `app=web`) |
+| `01-limits.yaml` | ResourceQuota `app-quota` | Caps the namespace at 6 pods |
+| `01-limits.yaml` | LimitRange `app-limits` | Gives containers default requests and limits |
+| `02-configmap.yaml` | ConfigMap `app-config` | Non-secret settings: `APP_ENV`, `APP_MESSAGE` |
+| `03-secret.yaml` | Secret `app-secret` | Fake practice password `DB_PASSWORD` (never commit a real secret) |
+| `04-deployment.yaml` | Deployment `web` | 3 nginx replicas, label `app=web`, config injected with `envFrom` |
+| `05-service.yaml` | Service `web-svc` | Stable ClusterIP and DNS name in front of the pods |
 | `06-ingress.yaml` | Ingress `web-ingress` | Routes host `web.local` to `web-svc` |
 
-### Deploy
+The numbered file names make `kubectl apply -f .` run them in the right order.
+
+## Step 1: Project folder and namespace
 
 ```bash
-cd project
+mkdir -p ~/k8s-labs/project && cd ~/k8s-labs/project
+
+cat > 00-namespace.yaml <<'EOF'
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: company-app
+EOF
+
 kubectl apply -f 00-namespace.yaml
-kubectl apply -f .
-kubectl get all -n company-app
 ```
 
-### Test
+**Check:** `kubectl get namespace company-app`
+
+## Step 2: ResourceQuota and LimitRange
+
+At most 6 pods, plus default requests and limits for every container.
 
 ```bash
-# Print the injected environment variables
-kubectl exec -n company-app deploy/web -- env | grep -E "APP_|DB_"
+cat > 01-limits.yaml <<'EOF'
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: app-quota
+  namespace: company-app
+spec:
+  hard:
+    pods: "6"
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: app-limits
+  namespace: company-app
+spec:
+  limits:
+  - type: Container
+    defaultRequest:
+      cpu: 50m
+      memory: 32Mi
+    default:
+      cpu: 200m
+      memory: 128Mi
+EOF
 
-# Reach the app through the Ingress (Host header, no hosts-file edit needed)
+kubectl apply -f 01-limits.yaml
+```
+
+**Check:** `kubectl describe quota app-quota -n company-app`
+
+## Step 3: ConfigMap
+
+Not covered in the course videos, so I read the ConfigMaps page in the Kubernetes docs first.
+
+```bash
+cat > 02-configmap.yaml <<'EOF'
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+  namespace: company-app
+data:
+  APP_ENV: prod
+  APP_MESSAGE: hello
+EOF
+
+kubectl apply -f 02-configmap.yaml
+```
+
+**Check:** `kubectl get configmap app-config -n company-app -o yaml`
+
+## Step 4: Secret
+
+> The value below is **fake**, so it is safe to keep in the file for this practice. Never put a real password in a file or in Git.
+
+```bash
+cat > 03-secret.yaml <<'EOF'
+apiVersion: v1
+kind: Secret
+metadata:
+  name: app-secret
+  namespace: company-app
+type: Opaque
+stringData:
+  DB_PASSWORD: not-a-real-password
+EOF
+
+kubectl apply -f 03-secret.yaml
+```
+
+**Check:** `kubectl get secret app-secret -n company-app`
+
+## Step 5: Deployment
+
+3 replicas with the label `app=web`. `envFrom` injects every ConfigMap and Secret value as an environment variable.
+
+```bash
+cat > 04-deployment.yaml <<'EOF'
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: company-app
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      containers:
+      - name: nginx
+        image: nginx:1.26-alpine
+        envFrom:
+        - configMapRef:
+            name: app-config
+        - secretRef:
+            name: app-secret
+EOF
+
+kubectl apply -f 04-deployment.yaml
+```
+
+## Step 6: Verify pods and environment variables
+
+```bash
+kubectl get pods -n company-app
+kubectl exec -n company-app deploy/web -- env | grep -E "APP_|DB_"
+```
+
+**Check:** 3 pods are `Running`, and `APP_ENV`, `APP_MESSAGE`, and `DB_PASSWORD` are printed.
+
+## Step 7: Service
+
+ClusterIP Service that selects `app=web`.
+
+```bash
+cat > 05-service.yaml <<'EOF'
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-svc
+  namespace: company-app
+spec:
+  selector:
+    app: web
+  ports:
+  - port: 80
+    targetPort: 80
+EOF
+
+kubectl apply -f 05-service.yaml
+
+kubectl run tmp -n company-app --rm -it --image=busybox:1.36 --restart=Never -- wget -qO- web-svc
+```
+
+**Check:** the nginx welcome page is returned through the DNS name `web-svc`. Also confirm endpoints exist: `kubectl get endpoints web-svc -n company-app`.
+
+## Step 8: Ingress
+
+Routes the hostname `web.local` to `web-svc`. An Ingress does nothing until a controller serves it, so the controller must be running first (Cloud Provider KIND, or the ingress controller installed on the cluster).
+
+```bash
+cat > 06-ingress.yaml <<'EOF'
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: web-ingress
+  namespace: company-app
+spec:
+  rules:
+  - host: web.local
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: web-svc
+            port:
+              number: 80
+EOF
+
+kubectl apply -f 06-ingress.yaml
+```
+
+Test by sending the `Host` header, so there is no need to edit `/etc/hosts`:
+
+```bash
+# With Cloud Provider KIND (the Ingress gets an IP)
 IP=$(kubectl get ingress web-ingress -n company-app -o jsonpath="{.status.loadBalancer.ingress[0].ip}")
 curl -H "Host: web.local" http://$IP/
+
+# With a port-forward to the controller instead (adjust namespace and service to your cluster)
+kubectl port-forward -n nginx-ingress svc/nginx-ingress 8080:80
+curl -H "Host: web.local" http://localhost:8080/
 ```
 
-### Release and rollback
+**Check:** the nginx welcome page is returned through the Ingress.
+
+> Note: Ingress NGINX was retired by Kubernetes in March 2026 and gets no more fixes, so it is not recommended for new setups.
+
+## Step 9: Release version 2, then break it and roll back
 
 ```bash
+# Release v2 by changing the image tag
 kubectl set image deployment/web nginx=nginx:1.27-alpine -n company-app
 kubectl rollout status deployment/web -n company-app
 
-# Bad tag on purpose, then recover
+# Set a bad tag on purpose
 kubectl set image deployment/web nginx=nginx:does-not-exist -n company-app
+kubectl rollout status deployment/web -n company-app --timeout=30s
+
+# The old pods should still be serving
+curl -H "Host: web.local" http://$IP/
+
+# Roll back
 kubectl rollout undo deployment/web -n company-app
+kubectl rollout status deployment/web -n company-app
 ```
 
-With the bad tag, the new pods hit `ImagePullBackOff` while the old pods kept serving, so users saw no downtime.
+**What a user would have seen:** nothing. With the bad tag the new pods hit `ImagePullBackOff`, but the rolling update never removed the old healthy pods, so the app kept serving. The rollback restores the previous ReplicaSet (the previous pod template).
 
-### Config changes
-Changing a ConfigMap does not update running pods, because environment variables are fixed when a pod starts. Pick up the new value with:
+## Step 10 (optional): Change the ConfigMap
+
+Environment variables are fixed when a pod starts, so editing the ConfigMap does **not** change running pods.
 
 ```bash
+kubectl create configmap app-config -n company-app \
+  --from-literal=APP_ENV=prod --from-literal=APP_MESSAGE=hellov2 \
+  --dry-run=client -o yaml | kubectl apply -f -
+
+kubectl exec -n company-app deploy/web -- env | grep APP_MESSAGE   # still the old value
+
 kubectl rollout restart deployment/web -n company-app
+kubectl rollout status deployment/web -n company-app
+
+kubectl exec -n company-app deploy/web -- env | grep APP_MESSAGE   # now hellov2
 ```
 
-Note that `rollout undo` does not revert a ConfigMap edit.
+Note: `rollout undo` does not revert a ConfigMap edit.
 
-### Rebuild from scratch
+## Step 11: Rebuild everything from the YAML files
+
+Update the files first if anything was changed by command (image tag, ConfigMap value), then delete the namespace and rebuild in one pass:
 
 ```bash
 kubectl delete namespace company-app
 kubectl apply -f 00-namespace.yaml
 kubectl apply -f .
+kubectl get all -n company-app
 ```
+
+**Check:** all objects are back and the app answers again.
+
+## What I learned from the project
+
+- The whole app is described by 7 YAML files, so it is reproducible from Git alone.
+- A bad release does not cause downtime when the rolling update keeps old pods until new ones are ready.
+- ConfigMap changes need a pod restart to take effect when used as environment variables.
+- A `ResourceQuota` plus `LimitRange` stops one namespace from consuming the whole cluster.
+- Secrets must never contain real values in Git. This project uses a fake one for practice.
+
+## Done when
+
+Someone else, or future me, can rebuild the whole app from this repository alone: namespace, quota, config, secret, deployment, service, and ingress, plus this README explaining what each object does.
+
+---
 
 ## Quick start
 
@@ -167,6 +419,10 @@ kind create cluster
 
 # Run any lab, for example lab 5
 kubectl apply -f lab5/deploy.yaml
+
+# Or deploy the whole final project
+kubectl apply -f project/00-namespace.yaml
+kubectl apply -f project/
 ```
 
 ## Cleanup
@@ -181,9 +437,10 @@ kind delete cluster                                  # remove the whole cluster
 
 ## Not covered in this course
 
-ConfigMaps and Secrets (used in the final project) were studied from the official docs. Health probes, NetworkPolicy, persistent storage, and autoscaling are left for later study.
+ConfigMaps and Secrets (used in the final project) were studied from the official docs. Health probes, NetworkPolicy, persistent storage, and autoscaling are left for later study. Helm, Terraform, and CI/CD come after I can deploy, break, and fix this app without notes.
 
 ## References
 
 - [kind documentation](https://kind.sigs.k8s.io/)
 - [Kubernetes documentation](https://kubernetes.io/docs/)
+- [ConfigMaps](https://kubernetes.io/docs/concepts/configuration/configmap/) and [Secrets](https://kubernetes.io/docs/concepts/configuration/secret/)
