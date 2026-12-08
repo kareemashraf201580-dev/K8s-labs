@@ -1,8 +1,12 @@
 # Kubernetes Labs
 
-Hands-on labs from the **Kubernetes Arabic Course** (30 videos), practiced on a local **kind** cluster on macOS. There is one lab per course topic, in playlist order, plus a final project that puts everything together.
+Hands-on labs from the **Kubernetes Arabic Course** (30 videos), practiced on a local **kind** cluster on macOS. The repo has three parts:
 
-> These are personal practice exercises, not an official curriculum. All work was done on a local kind cluster, never on a work or production cluster.
+1. **Core labs (1 to 7):** one lab per course topic, in playlist order.
+2. **Final project:** a small company app that combines everything.
+3. **Extra labs (A1 to A10):** practice on topics the playlist skips, such as ConfigMaps, probes, Jobs, and storage.
+
+> These are personal practice exercises, not an official curriculum. All work was done on a local kind cluster, never on a work or production cluster. The manifests for each lab live in that lab's folder; this README describes them and does not repeat them.
 
 ## Environment
 
@@ -17,31 +21,26 @@ Hands-on labs from the **Kubernetes Arabic Course** (30 videos), practiced on a 
 
 ```
 k8s-labs/
-├── hello/      # Dockerfile for the custom image used in Lab 1
-├── lab1/       # Cluster, architecture and local images
-├── lab2/       # Namespaces, quotas and limits
-├── lab3/       # Labels, selectors and nodes
-├── lab4/       # Pods and multi-container pods
-├── lab5/       # Deployments and rollout strategies
-├── lab6/       # Services and service types
-├── lab7/       # Ingress
-└── project/    # Final project: company app (00 to 06 YAML files)
+├── kcheck.sh        # safety check used by the extra labs
+├── hello/           # Dockerfile for the custom image used in Lab 1
+├── lab1/ ... lab7/  # Core labs
+├── project/         # Final project: company app (00 to 06 manifests)
+└── extra/           # Extra labs A1 to A10
 ```
 
-## Labs
+---
+
+# Part 1: Core labs
 
 | Lab | Course videos | Topic | What I practiced |
 |-----|---------------|-------|------------------|
-| 1 | 1-11 | Cluster, architecture and local images | Control plane and worker components, kind clusters and contexts, building a versioned image, loading it into kind, running it as a pod, optional local registry |
+| 1 | 1-11 | Cluster, architecture and local images | Control plane and worker components, kind clusters and contexts, building a versioned image, loading it into kind, optional local registry |
 | 2 | 12-14 | Namespaces, quotas and limits | Namespaces, `LimitRange` defaults, `ResourceQuota`, reading quota rejection errors |
-| 3 | 15-16 | Labels, selectors and nodes | Equality and set-based selectors, relabeling live pods, node labels, `nodeSelector`, why a pod stays `Pending` |
+| 3 | 15-16 | Labels, selectors and nodes | Equality and set-based selectors, relabeling live pods, node labels, `nodeSelector` |
 | 4 | 17-19 | Pods and multi-container pods | Pod manifests, `exec` and `logs`, `restartPolicy`, sidecar sharing an `emptyDir` volume |
-| 5 | 20-22 | Deployments and rollout strategies | Replicas and self-healing, rolling updates, rollout history, rollback, `maxSurge` / `maxUnavailable`, scaling |
-| 6 | 23-26 | Services and service types | ClusterIP, DNS names, selectors and endpoints, NodePort, LoadBalancer (and why it stays `<pending>` on plain kind) |
-| 7 | 27-29 | Ingress | Path-based routing to two apps through a single entry point, debugging a 404 |
-| Project | 1-30 | Final project: company app | Everything combined, plus ConfigMaps and Secrets |
-
-## Lab summaries
+| 5 | 20-22 | Deployments and rollout strategies | Self-healing, rolling updates, history, rollback, `maxSurge` / `maxUnavailable`, scaling |
+| 6 | 23-26 | Services and service types | ClusterIP, DNS names, selectors and endpoints, NodePort, LoadBalancer |
+| 7 | 27-29 | Ingress | Path-based routing to two apps through one entry point, debugging a 404 |
 
 ### Lab 1: Cluster, architecture and local images
 - Drew the cluster architecture from memory: API server, etcd, scheduler, controller manager, kubelet, kube-proxy, container runtime.
@@ -50,7 +49,7 @@ k8s-labs/
 - **Takeaway:** kind cannot see local Docker images until you load them into the cluster.
 
 ### Lab 2: Namespaces, quotas and limits
-- Created a `practice` namespace and set it as the default context namespace.
+- Created a `practice` namespace and made it the default for the current context.
 - A `LimitRange` gave default requests and limits to pods that set none.
 - A `ResourceQuota` (4 pods, 1 CPU, 1Gi memory) rejected pods once the cap was reached.
 - **Takeaway:** when a pod is rejected, the error names the object that rejected it.
@@ -62,14 +61,14 @@ k8s-labs/
 - **Takeaway:** labels and selectors are how Kubernetes objects find each other.
 
 ### Lab 4: Pods and multi-container pods
-- Wrote pod manifests by hand, used `exec` and `logs`, and recreated pods from the same file.
+- Used `exec` and `logs`, and recreated pods from the same manifest.
 - Killed PID 1 and watched the container restart because `restartPolicy` is `Always`.
 - Built a pod with an app container and a sidecar sharing an `emptyDir` volume.
-- **Takeaway:** containers that need to share storage or lifecycle belong in one pod; otherwise use separate pods.
+- **Takeaway:** containers that share storage or lifecycle belong in one pod; otherwise use separate pods.
 
 ### Lab 5: Deployments and rollout strategies
 - A Deployment with 3 replicas recreated a deleted pod, unlike a bare pod.
-- Performed a rolling update, set a bad image tag (`ImagePullBackOff`), and rolled back with `rollout undo`.
+- Did a rolling update, set a bad image tag (`ImagePullBackOff`), and rolled back with `rollout undo`.
 - Tuned `maxSurge` and `maxUnavailable`, and scaled up and down.
 - **Takeaway:** a Deployment continuously reconciles desired state with actual state.
 
@@ -83,19 +82,19 @@ k8s-labs/
 - Routed `/a` to `app-a` and `/b` to `app-b` through one port using path-based rules.
 - Reached the cluster through `kubectl port-forward` to the ingress controller service.
 - Debugged a `404 Not Found` on both paths.
-- **Takeaway:** an Ingress object does nothing without a controller, and controllers differ in behavior. Check which one you have with `kubectl get ingressclass`.
+- **Takeaway:** an Ingress object does nothing without a controller, and controllers behave differently. Check which one you have with `kubectl get ingressclass`.
 
-### Lab 7 troubleshooting: 404 Not Found on both paths
-- **Symptom:** `curl localhost:8080/a` and `/b` both returned the nginx `404 Not Found` page, even though the Ingress was created and `kubectl get ingress` listed it.
-- **Checked:** pods and services in `lab-ingress` were healthy; the port-forward targeted the correct controller service.
+**Troubleshooting: 404 Not Found on both paths**
+- **Symptom:** `curl localhost:8080/a` and `/b` both returned the nginx 404 page, even though the Ingress existed and `kubectl get ingress` listed it.
+- **Checked:** pods and services in `lab-ingress` were healthy, and the port-forward targeted the correct controller service.
 - **Cause:** <fill in after confirming with `kubectl describe ingress paths -n lab-ingress`>
 - **Fix:** <fill in what you changed>
 
 ---
 
-# Final Project: Company App
+# Part 2: Final project: Company App
 
-Deploy a small web app on kind the way it would be done at work, using everything from the labs. The goal is that **anyone (including future me) can rebuild the whole app from this repository alone**.
+Deploy a small web app on kind the way it would be done at work, using everything from the core labs. The goal: **anyone (including future me) can rebuild the whole app from this repository alone.**
 
 ## Architecture
 
@@ -114,7 +113,7 @@ curl -H "Host: web.local"
         ▼
    ConfigMap (app-config) + Secret (app-secret)
 
-All objects live in the namespace `company-app`,
+Everything lives in the namespace company-app,
 capped by a ResourceQuota and a LimitRange.
 ```
 
@@ -127,284 +126,218 @@ capped by a ResourceQuota and a LimitRange.
 | `01-limits.yaml` | LimitRange `app-limits` | Gives containers default requests and limits |
 | `02-configmap.yaml` | ConfigMap `app-config` | Non-secret settings: `APP_ENV`, `APP_MESSAGE` |
 | `03-secret.yaml` | Secret `app-secret` | Fake practice password `DB_PASSWORD` (never commit a real secret) |
-| `04-deployment.yaml` | Deployment `web` | 3 nginx replicas, label `app=web`, config injected with `envFrom` |
+| `04-deployment.yaml` | Deployment `web` | 3 nginx replicas, label `app=web`, settings injected with `envFrom` |
 | `05-service.yaml` | Service `web-svc` | Stable ClusterIP and DNS name in front of the pods |
 | `06-ingress.yaml` | Ingress `web-ingress` | Routes host `web.local` to `web-svc` |
 
-The numbered file names make `kubectl apply -f .` run them in the right order.
+The numbered file names make `kubectl apply -f .` apply them in the right order.
 
-## Step 1: Project folder and namespace
+## Steps
+
+| Step | What I did | Check |
+|------|-----------|-------|
+| 1 | Created the project folder and the `company-app` namespace | `kubectl get namespace company-app` |
+| 2 | Added a ResourceQuota (6 pods) and a LimitRange with default requests and limits | `kubectl describe quota app-quota -n company-app` |
+| 3 | Created the ConfigMap `app-config` (read the ConfigMaps docs first, not in the playlist) | `kubectl get configmap app-config -n company-app -o yaml` |
+| 4 | Created the Secret `app-secret` with a **fake** password | `kubectl get secret app-secret -n company-app` |
+| 5 | Created the Deployment `web` (3 replicas) using `envFrom` for the ConfigMap and Secret | `kubectl get pods -n company-app` |
+| 6 | Printed the environment variables from inside a pod | `kubectl exec -n company-app deploy/web -- env \| grep -E "APP_\|DB_"` |
+| 7 | Created the ClusterIP Service `web-svc` and called it by DNS name from a temporary pod | `kubectl get endpoints web-svc -n company-app` |
+| 8 | Created the Ingress `web-ingress` for host `web.local` and tested with a `Host` header | `curl -H "Host: web.local" http://<ingress-ip>/` |
+| 9 | Released a new image tag, then set a bad tag on purpose and rolled back | `kubectl rollout status deployment/web -n company-app` |
+| 10 | (Optional) Changed the ConfigMap and used `rollout restart` to pick it up | `kubectl exec -n company-app deploy/web -- env \| grep APP_MESSAGE` |
+| 11 | Deleted the namespace and rebuilt everything from the files | `kubectl get all -n company-app` |
+
+### Deploy
 
 ```bash
-mkdir -p ~/k8s-labs/project && cd ~/k8s-labs/project
-
-cat > 00-namespace.yaml <<'EOF'
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: company-app
-EOF
-
+cd project
 kubectl apply -f 00-namespace.yaml
+kubectl apply -f .
+kubectl get all -n company-app
 ```
 
-**Check:** `kubectl get namespace company-app`
-
-## Step 2: ResourceQuota and LimitRange
-
-At most 6 pods, plus default requests and limits for every container.
-
-```bash
-cat > 01-limits.yaml <<'EOF'
-apiVersion: v1
-kind: ResourceQuota
-metadata:
-  name: app-quota
-  namespace: company-app
-spec:
-  hard:
-    pods: "6"
----
-apiVersion: v1
-kind: LimitRange
-metadata:
-  name: app-limits
-  namespace: company-app
-spec:
-  limits:
-  - type: Container
-    defaultRequest:
-      cpu: 50m
-      memory: 32Mi
-    default:
-      cpu: 200m
-      memory: 128Mi
-EOF
-
-kubectl apply -f 01-limits.yaml
-```
-
-**Check:** `kubectl describe quota app-quota -n company-app`
-
-## Step 3: ConfigMap
-
-Not covered in the course videos, so I read the ConfigMaps page in the Kubernetes docs first.
-
-```bash
-cat > 02-configmap.yaml <<'EOF'
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: app-config
-  namespace: company-app
-data:
-  APP_ENV: prod
-  APP_MESSAGE: hello
-EOF
-
-kubectl apply -f 02-configmap.yaml
-```
-
-**Check:** `kubectl get configmap app-config -n company-app -o yaml`
-
-## Step 4: Secret
-
-> The value below is **fake**, so it is safe to keep in the file for this practice. Never put a real password in a file or in Git.
-
-```bash
-cat > 03-secret.yaml <<'EOF'
-apiVersion: v1
-kind: Secret
-metadata:
-  name: app-secret
-  namespace: company-app
-type: Opaque
-stringData:
-  DB_PASSWORD: not-a-real-password
-EOF
-
-kubectl apply -f 03-secret.yaml
-```
-
-**Check:** `kubectl get secret app-secret -n company-app`
-
-## Step 5: Deployment
-
-3 replicas with the label `app=web`. `envFrom` injects every ConfigMap and Secret value as an environment variable.
-
-```bash
-cat > 04-deployment.yaml <<'EOF'
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: web
-  namespace: company-app
-spec:
-  replicas: 3
-  selector:
-    matchLabels:
-      app: web
-  template:
-    metadata:
-      labels:
-        app: web
-    spec:
-      containers:
-      - name: nginx
-        image: nginx:1.26-alpine
-        envFrom:
-        - configMapRef:
-            name: app-config
-        - secretRef:
-            name: app-secret
-EOF
-
-kubectl apply -f 04-deployment.yaml
-```
-
-## Step 6: Verify pods and environment variables
-
-```bash
-kubectl get pods -n company-app
-kubectl exec -n company-app deploy/web -- env | grep -E "APP_|DB_"
-```
-
-**Check:** 3 pods are `Running`, and `APP_ENV`, `APP_MESSAGE`, and `DB_PASSWORD` are printed.
-
-## Step 7: Service
-
-ClusterIP Service that selects `app=web`.
-
-```bash
-cat > 05-service.yaml <<'EOF'
-apiVersion: v1
-kind: Service
-metadata:
-  name: web-svc
-  namespace: company-app
-spec:
-  selector:
-    app: web
-  ports:
-  - port: 80
-    targetPort: 80
-EOF
-
-kubectl apply -f 05-service.yaml
-
-kubectl run tmp -n company-app --rm -it --image=busybox:1.36 --restart=Never -- wget -qO- web-svc
-```
-
-**Check:** the nginx welcome page is returned through the DNS name `web-svc`. Also confirm endpoints exist: `kubectl get endpoints web-svc -n company-app`.
-
-## Step 8: Ingress
-
-Routes the hostname `web.local` to `web-svc`. An Ingress does nothing until a controller serves it, so the controller must be running first (Cloud Provider KIND, or the ingress controller installed on the cluster).
-
-```bash
-cat > 06-ingress.yaml <<'EOF'
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: web-ingress
-  namespace: company-app
-spec:
-  rules:
-  - host: web.local
-    http:
-      paths:
-      - path: /
-        pathType: Prefix
-        backend:
-          service:
-            name: web-svc
-            port:
-              number: 80
-EOF
-
-kubectl apply -f 06-ingress.yaml
-```
-
-Test by sending the `Host` header, so there is no need to edit `/etc/hosts`:
+### Test the Ingress
 
 ```bash
 # With Cloud Provider KIND (the Ingress gets an IP)
 IP=$(kubectl get ingress web-ingress -n company-app -o jsonpath="{.status.loadBalancer.ingress[0].ip}")
 curl -H "Host: web.local" http://$IP/
 
-# With a port-forward to the controller instead (adjust namespace and service to your cluster)
+# With a port-forward to the controller (adjust namespace and service to your cluster)
 kubectl port-forward -n nginx-ingress svc/nginx-ingress 8080:80
 curl -H "Host: web.local" http://localhost:8080/
 ```
 
-**Check:** the nginx welcome page is returned through the Ingress.
-
-> Note: Ingress NGINX was retired by Kubernetes in March 2026 and gets no more fixes, so it is not recommended for new setups.
-
-## Step 9: Release version 2, then break it and roll back
+### Release and rollback
 
 ```bash
-# Release v2 by changing the image tag
 kubectl set image deployment/web nginx=nginx:1.27-alpine -n company-app
 kubectl rollout status deployment/web -n company-app
 
-# Set a bad tag on purpose
+# Bad tag on purpose, then recover
 kubectl set image deployment/web nginx=nginx:does-not-exist -n company-app
-kubectl rollout status deployment/web -n company-app --timeout=30s
-
-# The old pods should still be serving
-curl -H "Host: web.local" http://$IP/
-
-# Roll back
 kubectl rollout undo deployment/web -n company-app
-kubectl rollout status deployment/web -n company-app
 ```
 
-**What a user would have seen:** nothing. With the bad tag the new pods hit `ImagePullBackOff`, but the rolling update never removed the old healthy pods, so the app kept serving. The rollback restores the previous ReplicaSet (the previous pod template).
+**What a user would have seen:** nothing. With the bad tag the new pods hit `ImagePullBackOff`, but the rolling update kept the old healthy pods, so the app kept serving. The rollback restores the previous ReplicaSet.
 
-## Step 10 (optional): Change the ConfigMap
+### Config changes
+Changing a ConfigMap does not update running pods, because environment variables are fixed when a pod starts. Pick up the new value with `kubectl rollout restart deployment/web -n company-app`. Note that `rollout undo` does not revert a ConfigMap edit.
 
-Environment variables are fixed when a pod starts, so editing the ConfigMap does **not** change running pods.
-
-```bash
-kubectl create configmap app-config -n company-app \
-  --from-literal=APP_ENV=prod --from-literal=APP_MESSAGE=hellov2 \
-  --dry-run=client -o yaml | kubectl apply -f -
-
-kubectl exec -n company-app deploy/web -- env | grep APP_MESSAGE   # still the old value
-
-kubectl rollout restart deployment/web -n company-app
-kubectl rollout status deployment/web -n company-app
-
-kubectl exec -n company-app deploy/web -- env | grep APP_MESSAGE   # now hellov2
-```
-
-Note: `rollout undo` does not revert a ConfigMap edit.
-
-## Step 11: Rebuild everything from the YAML files
-
-Update the files first if anything was changed by command (image tag, ConfigMap value), then delete the namespace and rebuild in one pass:
+### Rebuild from scratch
 
 ```bash
 kubectl delete namespace company-app
 kubectl apply -f 00-namespace.yaml
 kubectl apply -f .
-kubectl get all -n company-app
 ```
 
-**Check:** all objects are back and the app answers again.
+> Ingress NGINX was retired by Kubernetes in March 2026 and gets no more fixes, so it is not recommended for new setups.
 
 ## What I learned from the project
-
-- The whole app is described by 7 YAML files, so it is reproducible from Git alone.
-- A bad release does not cause downtime when the rolling update keeps old pods until new ones are ready.
+- The whole app is described by 7 manifest files, so it is reproducible from Git alone.
+- A bad release causes no downtime when the rolling update keeps old pods until new ones are ready.
 - ConfigMap changes need a pod restart to take effect when used as environment variables.
-- A `ResourceQuota` plus `LimitRange` stops one namespace from consuming the whole cluster.
-- Secrets must never contain real values in Git. This project uses a fake one for practice.
+- A `ResourceQuota` plus a `LimitRange` stops one namespace from consuming the whole cluster.
+- Secrets must never hold real values in Git. This project uses a fake one for practice.
 
-## Done when
+---
 
-Someone else, or future me, can rebuild the whole app from this repository alone: namespace, quota, config, secret, deployment, service, and ingress, plus this README explaining what each object does.
+# Part 3: Extra labs (A1 to A10)
+
+Ten extra labs for topics the playlist does not cover. ConfigMaps, Secrets, probes, Jobs, and PVCs are used in every real job.
+
+Every extra lab follows the same pattern: **Step 0 safety check, numbered steps, a "Prove it" check, and a cleanup.** Each step also has a "Why and when" note explaining why the object or command exists and when to use it at work.
+
+## Safety check
+
+Every extra lab starts with Step 0. It runs `kcheck`, which prints `STOP` unless the current kubectl context is the kind cluster. It then creates a namespace used only by that lab, and every delete is limited to that namespace.
+
+```bash
+cd ~/k8s-labs && source kcheck.sh
+```
+
+Run this again in every new terminal. If Step 0 fails with `AlreadyExists`, run that lab's cleanup and repeat Step 0.
+
+## Overview
+
+| Lab | Topic | Namespace | When to do it |
+|-----|-------|-----------|---------------|
+| A1 | Fix broken pods | `lab-a1` | Now |
+| A2 | ConfigMap and Secret | `lab-a2` | Now |
+| A3 | Init container and the same-pod decision | `lab-a3` | Now |
+| A4 | Requests, limits, OOMKilled | `lab-a4` | Now |
+| A5 | Liveness and readiness probes | `lab-a5` | Now |
+| A6 | Deployment: scale, break, roll back | `lab-a6` | After the Deployment videos |
+| A7 | Service and DNS debugging | `lab-a7`, `lab-a7-client` | After the Service videos |
+| A8 | Jobs and CronJobs | `lab-a8` | Now |
+| A9 | Storage: emptyDir vs PersistentVolumeClaim | `lab-a9` | Now |
+| A10 | Final challenge: fix a broken app | `lab-a10` | After A2, A6, A7 |
+
+## A1: Fix broken pods
+**Goal:** read the three most common pod failures and fix each one, using `get`, `describe`, and `logs`.
+
+| Failure | Status seen | How to find the cause | Fix |
+|---------|-------------|-----------------------|-----|
+| Wrong image tag | `ErrImagePull`, then `ImagePullBackOff` | `kubectl describe pod`, read the Events at the bottom | `kubectl set image` to a valid tag |
+| Container exits | `CrashLoopBackOff` | `kubectl logs` and `kubectl logs --previous`; the exit code in `describe` | Fix the command or the app |
+| No node matches | `Pending` | `kubectl describe pod`, Events say no node matches the selector | Label a node, or fix the `nodeSelector` |
+
+- **Takeaway:** `get` shows the status, `describe` explains why, and `logs` shows what the app said. Exit code 1 means an app error; 137 means the container was killed.
+
+## A2: ConfigMap and Secret
+**Goal:** keep settings out of the image, and see which kind of setting updates live.
+
+- Created a ConfigMap and a Secret from literals and from a file.
+- Decoded the Secret with `base64 --decode` to prove it is **encoded, not encrypted**.
+- Used both in a pod as environment variables and as mounted files.
+- **Predicted, then proved:** after changing the ConfigMap, the mounted **file** updated after about a minute, but the **env var** did not until the pod restarted.
+- Deleted the ConfigMap and read the `CreateContainerConfigError` events.
+- **Takeaway:** env vars are fixed at container start; mounted files refresh. In a Deployment, use `rollout restart` to re-read env vars.
+
+## A3: Init container and the same-pod decision
+**Goal:** use an init container, then practice choosing between one pod with many containers and separate pods.
+
+- An init container prepared a web page in a shared `emptyDir` and finished before nginx started (status `Init:0/1` → `PodInitializing` → `Running`).
+- Broke the init container on purpose: the pod showed `Init:Error` and `Init:CrashLoopBackOff`, and nginx never started. Logs come from `logs -c <init-name>`.
+- Decision practice: web app and its database (separate), app plus log shipper (same pod), app plus localhost proxy (same pod), frontend and backend (separate), download config before start (init container).
+- **Quick test:** if I delete one container, does the other become useless? Yes → same pod. No → separate pods.
+
+## A4: Requests, limits, OOMKilled
+**Goal:** see what happens when a container passes its memory limit, and when a pod asks for more than any node has.
+
+- A container over its **memory limit** is killed: `OOMKilled`, exit code **137**. Over its CPU limit it is only slowed.
+- A pod requesting 100 CPUs stayed `Pending` with `Insufficient cpu`. Fix: lower the request or add nodes.
+- QoS classes: **Guaranteed** (requests equal limits, killed last), **Burstable** (some set), **BestEffort** (nothing set, killed first).
+- **Takeaway:** always set requests and limits on real workloads, and use Guaranteed for databases and key services.
+
+## A5: Liveness and readiness probes
+**Goal:** see the difference between the two probes.
+
+| Probe | Question it asks | If it fails |
+|-------|------------------|-------------|
+| Liveness | Is the app stuck? | The container is **restarted** |
+| Readiness | Can this pod take traffic now? | The pod stays alive but is **removed from the Service endpoints** |
+
+- The liveness lab showed `RESTARTS` going from 0 to 1 after the health file disappeared.
+- The readiness lab showed a pod `Running` but `0/1` READY, with empty endpoints, because the probe path returned 404.
+- Probe fields cannot be edited on a live pod, so recreate it (in a Deployment, edit the template).
+- **Takeaway:** readiness matters during rolling updates, so users are never sent to pods that are not ready.
+
+## A6: Deployment: scale, break, roll back
+**Goal:** a Deployment keeps pods alive, updates them gradually, and goes back when an update is bad.
+
+- Chain: Deployment → ReplicaSet → Pods. Scaled from 3 to 5 replicas.
+- Deleted a pod and watched the ReplicaSet create a replacement (self-healing).
+- Rolling update with `change-cause` annotations to label history; the old ReplicaSet is kept at 0 pods so rollback is fast.
+- Bad image tag: new pods hit `ImagePullBackOff` while old pods kept serving. Fixed with `rollout undo`.
+- `rollout restart` replaces pods one by one with no downtime, the standard way to make pods re-read a ConfigMap.
+
+## A7: Service and DNS debugging
+**Goal:** when a Service does not work, find out why with three commands, in order.
+
+1. `kubectl get svc`: does the Service exist, and what is its selector?
+2. `kubectl get endpoints`: does it see any pods?
+3. `kubectl get pods --show-labels`: do the pod labels match the selector?
+
+| Symptom | Cause | Fix |
+|---------|-------|-----|
+| Endpoints empty | Selector does not match pod labels | Fix the selector |
+| Endpoints present, request fails | `targetPort` does not match the container port | Fix `targetPort` |
+| `bad address` from another namespace | Short name used across namespaces | Use `service.namespace` |
+
+- **DNS:** the short name works in the same namespace; from another namespace use `api.<namespace>`. The full form is `api.<namespace>.svc.cluster.local`.
+
+## A8: Jobs and CronJobs
+**Goal:** run work that finishes, instead of a server that runs forever.
+
+- A **Job** runs until success and stops (migrations, imports, backups). A Deployment would restart a finished task.
+- `completions: 6` with `parallelism: 2` runs 6 successful pods, 2 at a time.
+- A failing Job retries with growing delays up to `backoffLimit` (default 6), then fails with `BackoffLimitExceeded`.
+- A **CronJob** creates Jobs on a schedule (`*/1 * * * *` is every minute). Pause it with `suspend: true` instead of deleting it.
+
+## A9: Storage: emptyDir vs PersistentVolumeClaim
+**Goal:** prove that a PVC keeps data when the pod is deleted, and `emptyDir` does not.
+
+- Checked the StorageClass first; kind has a default named `standard`.
+- The PVC stayed `Pending` until the first pod used it, then became `Bound` with a PV created behind it.
+- Deleted and recreated the pod: the PVC file kept both runs, the `emptyDir` file kept only the latest.
+- Deleting the PVC also deleted the PV, because kind's reclaim policy is `Delete`. In production, use `Retain` for important data.
+- **Rule:** must the data survive the pod? Yes → PVC. No → `emptyDir`.
+
+## A10: Final challenge: fix a broken app
+**Goal:** a Deployment `shop` with 2 pods `1/1` Running, reachable by a temporary pod through the Service. There are no steps to copy: only a broken file with 4 hidden bugs.
+
+| # | Symptom | Command that showed it | Cause |
+|---|---------|------------------------|-------|
+| 1 | `apply` fails: selector does not match template labels | `kubectl apply` | Selector and pod label differ |
+| 2 | `ErrImagePull` / `ImagePullBackOff` | `kubectl get pods`, `describe` | Image tag does not exist |
+| 3 | `CreateContainerConfigError` | `kubectl describe pod` | The referenced ConfigMap is missing |
+| 4 | Endpoints exist, request fails | `kubectl get endpoints`, test pod | Service `targetPort` is wrong |
+
+- **Debug loop:** `get pods` (status?) → `describe` (why?) → `logs` (what did the app say?) → `get endpoints` (does the Service see pods?). Fix one bug at a time.
+- **Prove the goal from the user's side** with a temporary pod calling the Service, not only from pod status.
 
 ---
 
@@ -417,30 +350,32 @@ cd k8s-labs
 # Create a cluster if you don't have one
 kind create cluster
 
-# Run any lab, for example lab 5
-kubectl apply -f lab5/deploy.yaml
+# Run a core lab, for example lab 5
+kubectl apply -f lab5/
 
-# Or deploy the whole final project
+# Deploy the whole final project
 kubectl apply -f project/00-namespace.yaml
 kubectl apply -f project/
 ```
 
 ## Cleanup
 
-Each lab uses its own namespace or objects, so cleanup is short:
-
 ```bash
 kubectl delete namespace practice labs company-app   # labs 2, 3 and the project
 kubectl delete -f lab7/                              # lab 7
+kubectl delete ns lab-a1 lab-a2 lab-a3 lab-a4 lab-a5 lab-a6 lab-a7 lab-a7-client lab-a8 lab-a9 lab-a10   # extra labs
 kind delete cluster                                  # remove the whole cluster
 ```
 
-## Not covered in this course
+## Next topics
 
-ConfigMaps and Secrets (used in the final project) were studied from the official docs. Health probes, NetworkPolicy, persistent storage, and autoscaling are left for later study. Helm, Terraform, and CI/CD come after I can deploy, break, and fix this app without notes.
+NetworkPolicy, RBAC, Helm, autoscaling, and Ingress TLS. Terraform and CI/CD come after I can deploy, break, and fix an app without notes.
+
+## Notes
+- The extra labs' commands were written from the Kubernetes documentation and checked for syntax. If one fails, note the lab number and the full error.
+- ConfigMaps and Secrets were not in the playlist; they were studied from the official docs and practiced in the final project and Lab A2.
 
 ## References
-
 - [kind documentation](https://kind.sigs.k8s.io/)
 - [Kubernetes documentation](https://kubernetes.io/docs/)
 - [ConfigMaps](https://kubernetes.io/docs/concepts/configuration/configmap/) and [Secrets](https://kubernetes.io/docs/concepts/configuration/secret/)

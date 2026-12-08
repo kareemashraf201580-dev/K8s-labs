@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: writer
+spec:
+  volumes:
+  - name: keep
+    persistentVolumeClaim:
+      claimName: data
+  - name: temp
+    emptyDir: {}
+  containers:
+  - name: app
+    image: busybox:1.36
+    command: ["sh","-c","echo run-1 >> /keep/log.txt; echo run-1 >> /temp/log.txt; sleep 3600"]
+    volumeMounts:
+    - name: keep
+      mountPath: /keep
+    - name: temp
+      mountPath: /temp

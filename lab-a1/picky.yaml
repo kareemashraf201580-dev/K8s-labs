@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: picky
+spec:
+  nodeSelector:
+    lab-a1: "yes"
+  containers:
+  - name: web
+    image: nginx:1.27
